@@ -127,6 +127,10 @@ helpers, and index creation. It is idempotent and takes a PostgreSQL advisory lo
 several replicas booting at once (or a pre-deploy step racing a boot) serialise safely.
 CI runs it twice concurrently and once more to prove both properties.
 
+At boot the same code first compares a fingerprint of the schema code with the one stored
+in `schema_state`, and skips the check when they match. This keeps cold starts short when
+the database is in another region. `python -m app.cli migrate` always runs the full check.
+
 ## 7. Scaling
 
 | Load | Change |
