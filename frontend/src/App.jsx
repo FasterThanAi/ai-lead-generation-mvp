@@ -173,15 +173,36 @@ function AppShell() {
   );
 }
 
+function StartupScreen() {
+  const [isSlow, setIsSlow] = useState(false);
+
+  useEffect(() => {
+    const timer = setTimeout(() => setIsSlow(true), 2500);
+    return () => clearTimeout(timer);
+  }, []);
+
+  return (
+    <div className="flex min-h-screen flex-col items-center justify-center gap-5 p-6 text-center" aria-busy="true">
+      <div className="h-6 w-6 animate-spin rounded-full border-2 border-[var(--line-2)] border-t-[var(--accent-solid)]" />
+      <div role="status" className="min-h-12 max-w-sm">
+        {isSlow && (
+          <>
+            <p className="text-ink text-sm font-semibold">Waking up the server</p>
+            <p className="text-muted mt-1 text-sm">
+              It sleeps when nobody is using it. This can take about a minute, and the page will open by itself.
+            </p>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function AuthGate() {
   const { status, retry } = useAuth();
 
   if (status === "loading") {
-    return (
-      <div className="flex min-h-screen items-center justify-center" aria-busy="true">
-        <div className="h-6 w-6 animate-spin rounded-full border-2 border-[var(--line-2)] border-t-[var(--accent-solid)]" />
-      </div>
-    );
+    return <StartupScreen />;
   }
 
   if (status === "offline") {

@@ -2,6 +2,25 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import api, { getStoredToken, setStoredToken, UNAUTHORIZED_EVENT } from "../services/api";
 import { AuthContext } from "./auth-context";
 
+// Free hosting puts the API to sleep. While it wakes, the gateway may drop requests or
+// answer 502/503/504, so keep trying before declaring the server unreachable.
+const WAKE_UP_WINDOW_MS = import.meta.env.DEV ? 0 : 120000;
+const WAKE_UP_RETRY_MS = 3000;
+
+const isUnreachable = (error) => !error?.response || [502, 503, 504].includes(error.response.status);
+
+async function getWhenAwake(path) {
+  const deadline = Date.now() + WAKE_UP_WINDOW_MS;
+  for (;;) {
+    try {
+      return await api.get(path);
+    } catch (error) {
+      if (!isUnreachable(error) || Date.now() >= deadline) throw error;
+      await new Promise((resolve) => setTimeout(resolve, WAKE_UP_RETRY_MS));
+    }
+  }
+}
+
 export default function AuthProvider({ children }) {
   const [user, setUser] = useState(null);
   const [config, setConfig] = useState(null);
@@ -9,7 +28,7 @@ export default function AuthProvider({ children }) {
 
   const loadSession = useCallback(async () => {
     try {
-      const { data: authConfig } = await api.get("/auth/config");
+      const { data: authConfig } = await getWhenAwake("/auth/config");
       setConfig(authConfig);
 
       if (!authConfig.auth_enabled || getStoredToken()) {
@@ -23,13 +42,18 @@ export default function AuthProvider({ children }) {
       if (error?.response?.status === 401) {
         setUser(null);
         setStatus("anonymous");
-      } else if (!error?.response) {
+      } else if (isUnreachable(error)) {
         setStatus("offline");
       } else {
         setStatus("anonymous");
       }
     }
   }, []);
+
+  const retry = useCallback(() => {
+    setStatus("loading");
+    return loadSession();
+  }, [loadSession]);
 
   useEffect(() => {
     // Initial session bootstrap is an async subscription to the API, not derived state.
@@ -80,9 +104,9 @@ export default function AuthProvider({ children }) {
       login,
       register,
       logout,
-      retry: loadSession,
+      retry,
     }),
-    [user, config, status, login, register, logout, loadSession]
+    [user, config, status, login, register, logout, retry]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;

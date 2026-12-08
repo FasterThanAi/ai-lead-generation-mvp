@@ -20,7 +20,7 @@ def main(argv=None) -> int:
     from app.db.migrations import run_migrations
 
     if args.command == "migrate":
-        run_migrations()
+        run_migrations(force=True)
         return 0
 
     if args.command == "create-admin":
